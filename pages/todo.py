@@ -13,6 +13,8 @@ from pathlib import Path
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
+ss = st.session_state # alias for convenience
+
 
 # ==========================================
 # TO DO CHECKLIST MANAGEMENT
@@ -36,7 +38,7 @@ def save_todos():
             delete=False,
         ) as temp_file:
             json.dump(
-                st.session_state.todos,
+                ss.todos,
                 temp_file,
                 indent=2,
                 ensure_ascii=False,
@@ -85,17 +87,17 @@ def load_todos():
 def find_todo(todo_id):
     """Return the todo with this ID, or None if it no longer exists."""
     return next(
-        (todo for todo in st.session_state.todos if todo["id"] == todo_id),
+        (todo for todo in ss.todos if todo["id"] == todo_id),
         None,
     )
 
 def add_todo():
     """Create a todo from the add form and save it immediately."""
-    text = st.session_state.new_todo_text.strip()
+    text = ss.new_todo_text.strip()
     if not text:
         return
 
-    st.session_state.todos.append(
+    ss.todos.append(
         {
             "id": str(uuid.uuid4()),
             "text": text,
@@ -107,46 +109,46 @@ def add_todo():
     save_todos()
 
     # Clear the form input before Streamlit redraws the page.
-    st.session_state.new_todo_text = ""
+    ss.new_todo_text = ""
 
 def update_todo_text(todo_id):
     """Save an edited task title."""
     todo = find_todo(todo_id)
     if todo:
-        todo["text"] = st.session_state[f"text_{todo_id}"].strip()
+        todo["text"] = ss[f"text_{todo_id}"].strip()
         save_todos()
 
 def update_todo_checked(todo_id):
     """Save a checkbox change."""
     todo = find_todo(todo_id)
     if todo:
-        todo["checked"] = st.session_state[f"checked_{todo_id}"]
+        todo["checked"] = ss[f"checked_{todo_id}"]
         save_todos()
 
 def update_todo_note(todo_id):
     """Save an edited note; store an empty note as None."""
     todo = find_todo(todo_id)
     if todo:
-        note = st.session_state[f"note_{todo_id}"].strip()
+        note = ss[f"note_{todo_id}"].strip()
         todo["note"] = note or None
         save_todos()
 
 def delete_todo(todo_id):
     """Delete one todo and save the updated list."""
-    st.session_state.todos = [
-        todo for todo in st.session_state.todos if todo["id"] != todo_id
+    ss.todos = [
+        todo for todo in ss.todos if todo["id"] != todo_id
     ]
     save_todos()
 
 def delete_checked_todos():
     """Delete all checked todos after the user confirms."""
-    st.session_state.todos = [
-        todo for todo in st.session_state.todos if not todo["checked"]
+    ss.todos = [
+        todo for todo in ss.todos if not todo["checked"]
     ]
     save_todos()
 
     # Reset the confirmation checkbox after completing the deletion.
-    st.session_state.confirm_delete_checked = False
+    ss.confirm_delete_checked = False
 
 
 
@@ -156,8 +158,8 @@ def delete_checked_todos():
 
 # Load data once per Streamlit session. Streamlit reruns the script after
 # interactions, so session state prevents reloading over the current UI state.
-if "todos" not in st.session_state:
-    st.session_state.todos = load_todos()
+if "todos" not in ss:
+    ss.todos = load_todos()
 
 st.markdown("# To-do list")
 with st.expander("Hide od Show To-Dos", expanded=True, width="stretch", icon="ðŸ—ƒï¸"):
@@ -178,7 +180,7 @@ with st.expander("Hide od Show To-Dos", expanded=True, width="stretch", icon="ðŸ
         ["Newest first", "Oldest first", "Task name"],
     )
 
-    visible_todos = st.session_state.todos.copy()
+    visible_todos = ss.todos.copy()
 
     if filter_choice == "Active":
         visible_todos = [todo for todo in visible_todos if not todo["checked"]]
@@ -194,7 +196,7 @@ with st.expander("Hide od Show To-Dos", expanded=True, width="stretch", icon="ðŸ
 
 
     # Bulk deletion is available only when there are checked todos.
-    checked_count = sum(todo["checked"] for todo in st.session_state.todos)
+    checked_count = sum(todo["checked"] for todo in ss.todos)
 
     if checked_count:
         st.checkbox(
@@ -203,7 +205,7 @@ with st.expander("Hide od Show To-Dos", expanded=True, width="stretch", icon="ðŸ
         )
         st.button(
             "Delete all checked",
-            disabled=not st.session_state.get("confirm_delete_checked", False),
+            disabled=not ss.get("confirm_delete_checked", False),
             on_click=delete_checked_todos,
         )
 
@@ -251,12 +253,12 @@ with st.expander("Hide od Show To-Dos", expanded=True, width="stretch", icon="ðŸ
                     else:
                         # Keep the note editor hidden until the user asks for it.
                         add_note_key = f"show_note_{todo_id}"
-                        if add_note_key not in st.session_state:
-                            st.session_state[add_note_key] = False
+                        if add_note_key not in ss:
+                            ss[add_note_key] = False
 
-                        if not st.session_state[add_note_key]:
+                        if not ss[add_note_key]:
                             if st.button("Add note", key=f"add_note_{todo_id}"):
-                                st.session_state[add_note_key] = True
+                                ss[add_note_key] = True
                                 st.rerun()
                         else:
                             st.text_area(
@@ -371,17 +373,17 @@ def save_events(events: list[dict[str, Any]]) -> None:
 
 def initialize_state() -> None:
     """Load saved events once for this Streamlit session."""
-    if "events" not in st.session_state:
-        st.session_state.events = load_events()
+    if "events" not in ss:
+        ss.events = load_events()
 
-    if "selected_event" not in st.session_state:
-        st.session_state.selected_event = None
+    if "selected_event" not in ss:
+        ss.selected_event = None
 
-    if "calendar_callback" not in st.session_state:
-        st.session_state.calendar_callback = None
+    if "calendar_callback" not in ss:
+        ss.calendar_callback = None
 
-    if "calendar_revision" not in st.session_state:
-        st.session_state.calendar_revision = 0
+    if "calendar_revision" not in ss:
+        ss.calendar_revision = 0
 
 
 def make_event_id() -> str:
@@ -395,7 +397,7 @@ def event_by_id(event_id: str | None) -> dict[str, Any] | None:
         return None
 
     return next(
-        (event for event in st.session_state.events if str(event.get("id")) == event_id),
+        (event for event in ss.events if str(event.get("id")) == event_id),
         None,
     )
 
@@ -464,14 +466,14 @@ def upsert_event(updated: dict[str, Any]) -> None:
     """Add or replace an event, then persist the updated list."""
     event_id = str(updated["id"])
 
-    for index, existing in enumerate(st.session_state.events):
+    for index, existing in enumerate(ss.events):
         if str(existing.get("id")) == event_id:
-            st.session_state.events[index] = updated
-            save_events(st.session_state.events)
+            ss.events[index] = updated
+            save_events(ss.events)
             return
 
-    st.session_state.events.append(updated)
-    save_events(st.session_state.events)
+    ss.events.append(updated)
+    save_events(ss.events)
 
 
 
@@ -625,10 +627,10 @@ with st.sidebar:
 
     # Reset sample events
     if st.button("Reset sample events", width="stretch"):
-        st.session_state.events = copy.deepcopy(SAMPLE_EVENTS)
-        save_events(st.session_state.events)
-        st.session_state.selected_event = None
-        st.session_state.calendar_revision += 1
+        ss.events = copy.deepcopy(SAMPLE_EVENTS)
+        save_events(ss.events)
+        ss.selected_event = None
+        ss.calendar_revision += 1
 
 
 
@@ -712,8 +714,8 @@ if submitted:
             new_event["resourceId"] = resource_id
 
         # After creating an event
-        st.session_state.events.append(new_event)
-        save_events(st.session_state.events)
+        ss.events.append(new_event)
+        save_events(ss.events)
         st.success(f"Created â€œ{new_title.strip()}â€.")
 
 
@@ -732,7 +734,7 @@ def matches_filter(event: dict[str, Any]) -> bool:
 
 visible_events = [
     copy.deepcopy(event)
-    for event in st.session_state.events
+    for event in ss.events
     if matches_filter(event)
 ]
 
@@ -779,7 +781,7 @@ calendar_state = calendar(
     callbacks=callback_names,
     # Keep this key stable to avoid unnecessary component resets.
     # Bump the revision to force a fresh component instance after Reset.
-    key=f"interactive_calendar_{selected_view}_{st.session_state.calendar_revision}",
+    key=f"interactive_calendar_{selected_view}_{ss.calendar_revision}",
 )
 
 
@@ -789,12 +791,12 @@ calendar_state = calendar(
 
 if isinstance(calendar_state, dict):
     callback_name = calendar_state.get("callback")
-    st.session_state.calendar_callback = calendar_state
+    ss.calendar_callback = calendar_state
 
     # Clicking an event selects it for the editor below.
     if callback_name == "eventClick":
         clicked = calendar_state.get("eventClick", {}).get("event", {})
-        st.session_state.selected_event = normalized_event(clicked)
+        ss.selected_event = normalized_event(clicked)
 
     # Dragging/resizing commonly arrives as eventChange with the updated event.
     elif callback_name == "eventChange":
@@ -803,7 +805,7 @@ if isinstance(calendar_state, dict):
 
         if isinstance(changed, dict):
             upsert_event(normalized_event(changed))
-            st.session_state.selected_event = normalized_event(changed)
+            ss.selected_event = normalized_event(changed)
             st.toast("Event time or date updated.")
 
     # Selecting a range makes it available as the default for the creation form
@@ -842,7 +844,7 @@ if isinstance(calendar_state, dict):
 # Selected-event editor and delete action
 # -----------------------------------------------------------------------------
 
-selected = st.session_state.selected_event
+selected = ss.selected_event
 if selected:
     st.subheader("Edit selected event")
 
@@ -924,33 +926,33 @@ if selected:
             )
 
             upsert_event(updated_event)  # This now saves to JSON as well.
-            st.session_state.selected_event = updated_event
+            ss.selected_event = updated_event
             st.success("Event updated.")
             st.rerun()
 
     with delete_col:
         if st.button("Delete selected event", type="secondary"):
-            st.session_state.events = [
+            ss.events = [
                 event
-                for event in st.session_state.events
+                for event in ss.events
                 if str(event.get("id")) != selected_id
             ]
 
             # After deleting an event
-            st.session_state.events = [
+            ss.events = [
                 event
-                for event in st.session_state.events
+                for event in ss.events
                 if str(event.get("id")) != selected_id
             ]
-            save_events(st.session_state.events)
-            st.session_state.selected_event = None
-            st.session_state.calendar_revision += 1
+            save_events(ss.events)
+            ss.selected_event = None
+            ss.calendar_revision += 1
             st.rerun()
 
 
     with clear_col:
         if st.button("Clear selection"):
-            st.session_state.selected_event = None
+            ss.selected_event = None
             st.rerun()
 
 
@@ -966,6 +968,6 @@ with st.expander("Callback payload (debugging)"):
     st.json(calendar_state if isinstance(calendar_state, dict) else {})
 
 with st.expander("Events currently stored in this session"):
-    st.json(st.session_state.events)
+    st.json(ss.events)
 
 

@@ -4,6 +4,8 @@ import json
 import functions
 import requests
 
+ss = st.session_state # alias for convenience
+
 # =========================================================
 # OLLAMA
 # =========================================================
@@ -30,26 +32,26 @@ with st.container(border=False):
         # OLLAMA_HOST = "http://127.0.0.1:11434"
         OLLAMA_HOST = st.text_input("Ollama main URL", value="http://127.0.0.1:11434")
         # share Ollama host with all other pages
-        st.session_state.ollama_host = OLLAMA_HOST  
+        ss.ollama_host = OLLAMA_HOST  
 
         # initialize models list
         models = []
 
         # Determine current state
-        process = st.session_state.ollama_process
+        process = ss.ollama_process
 
         # Did our subprocess die?
         if process is not None and process.poll() is not None:
-            functions.add_log("--- Ollama process not running ---") 
-            st.session_state.ollama_process = None
-            st.session_state.ollama_started_by_app = False
+            # functions.add_log("--- Ollama process not running ---") 
+            ss.ollama_process = None
+            ss.ollama_started_by_app = False
             process = None
 
         selected_context_name = st.selectbox(
             "Context length",
             options=list(CONTEXT_LENGTHS.keys()),
-            index=list(CONTEXT_LENGTHS.values()).index(st.session_state.context_length),
-            disabled=st.session_state.ollama_process != None,
+            index=list(CONTEXT_LENGTHS.values()).index(ss.context_length),
+            disabled=ss.ollama_process != None,
         )
 
         selected_context = CONTEXT_LENGTHS[selected_context_name]
@@ -58,12 +60,12 @@ with st.container(border=False):
 
         ollama_running = functions.ollama_is_running(OLLAMA_HOST=OLLAMA_HOST, verbose=False)
         if ollama_running:
-            if st.session_state.ollama_started_by_app:
+            if ss.ollama_started_by_app:
                 st.success("Ollama is running (started by this app)")
-                functions.add_log("--- Ollama process running and started via this app ---") 
+                # functions.add_log("--- Ollama process running and started via this app ---") 
             else:
                 st.success("Ollama is running")
-                functions.add_log("--- Ollama process running but not started via this app ---") 
+                # functions.add_log("--- Ollama process running but not started via this app ---") 
                 st.warning("if you want to stop Ollama, do it from outside the app. use BASH command: sudo killall -s 9 ollama")
                         
             # Add Ollama Models
@@ -74,45 +76,45 @@ with st.container(border=False):
                     for m in data.get("models", []):
                         models.append(m["name"])
                     # share models with all pages of the app
-                    st.session_state.ollama_models = models
-                    functions.add_log("--- Ollama models fetched successfully ---") 
+                    ss.ollama_models = models
+                    # functions.add_log("--- Ollama models fetched successfully ---") 
             except Exception as e:
                 st.warning(f"Error fetching Ollama models: {e}")
-                functions.add_log("--- Error fetching Ollama models ---") 
+                # functions.add_log("--- Error fetching Ollama models ---") 
                 pass # fail if Ollama is not running
         else:
             st.warning("Ollama is not running. Please start Ollama first.")
-            functions.add_log("--- Ollama is not running ---") 
+            # functions.add_log("--- Ollama is not running ---") 
 
             if st.button("▶ Start Ollama", width="stretch", key="start_ollama"):
-                functions.add_log("--- Start Ollama button clicked ---") 
+                # functions.add_log("--- Start Ollama button clicked ---") 
                 try:
                     process = functions.start_ollama(
                         OLLAMA_HOST=OLLAMA_HOST,
                         OLLAMA_CONTEXT_LENGTH=selected_context)
                     
-                    st.session_state.ollama_process = process
-                    st.session_state.ollama_started_by_app = True
-                    st.session_state.context_length = selected_context
+                    ss.ollama_process = process
+                    ss.ollama_started_by_app = True
+                    ss.context_length = selected_context
                     st.success(f"Started Ollama with {selected_context:,} token context.")
 
                     st.rerun()
                 except Exception as e:
                     st.error(f"Failed to start Ollama: {e}")
-                    functions.add_log("--- Failed to start Ollama ---") 
+                    # functions.add_log("--- Failed to start Ollama ---") 
 
         # Stop button
-        if st.session_state.ollama_started_by_app:
+        if ss.ollama_started_by_app:
             if st.button("⏹ Stop Ollama", width="stretch", key="stop_ollama"):
                 try:
-                    functions.stop_ollama(OLLAMA_HOST, st.session_state.ollama_process)
+                    functions.stop_ollama(OLLAMA_HOST, ss.ollama_process)
                 except Exception as e:
                     st.warning(f"failed to stop Ollama with error: {e}")
-                    functions.add_log("--- Failed to stop Ollama ---") 
+                    # functions.add_log("--- Failed to stop Ollama ---") 
                 finally:
-                    st.session_state.ollama_process = None
-                    st.session_state.ollama_started_by_app = False
-                    functions.add_log("--- Ollama process stopped ---")
+                    ss.ollama_process = None
+                    ss.ollama_started_by_app = False
+                    # functions.add_log("--- Ollama process stopped ---")
 
                     st.rerun()
 
@@ -122,8 +124,7 @@ with st.container(border=False):
 # =========================================================
 st.markdown("# Prompts management")
 
-PROMPTS_FILE = "./prompts.json"
-if not os.path.exists(PROMPTS_FILE):
+if not os.path.exists(ss.paths["PROMPTS_FILE"]):
     # Create a default prompts.json if it doesn't exist
     default_prompts = {
         "OCR_PROMPT": """
@@ -144,12 +145,12 @@ if not os.path.exists(PROMPTS_FILE):
         3. Keep your responses concise but informative.
         """.strip()
     }
-    with open(PROMPTS_FILE, "w") as f:
+    with open(ss.paths["PROMPTS_FILE"], "w") as f:
         json.dump(default_prompts, f, indent=4)
 
 # add prompt dictionary in state to share them with all pages
-st.session_state.prompts_dict = functions.load_prompts(PROMPTS_FILE)
-prompt_names = list(st.session_state.prompts_dict.keys())
+ss.prompts_dict = functions.load_prompts(ss.paths["PROMPTS_FILE"])
+prompt_names = list(ss.prompts_dict.keys())
 
 # Optional safety check
 if not prompt_names:
@@ -159,7 +160,7 @@ if not prompt_names:
 with st.container(border=False):
     with st.expander("Prompt Management", expanded=False):
         st.write("You can manage your prompts here. Add new prompts, edit existing ones, or delete them.")
-        prompts_dict = functions.load_prompts(PROMPTS_FILE)
+        prompts_dict = functions.load_prompts(ss.paths["PROMPTS_FILE"])
 
         # Display existing prompts
         for prompt_name, prompt_text in prompts_dict.items():
@@ -170,13 +171,13 @@ with st.container(border=False):
                 col1, col2 = st.columns(2)
                 with col1:
                     if st.button("Save modified prompt", key=f"save_{prompt_name}", width="stretch"):
-                        functions.save_prompt(PROMPTS_FILE, prompt_name, prompt_text)
+                        functions.save_prompt(ss.paths["PROMPTS_FILE"], prompt_name, prompt_text)
                         st.rerun()
 
                 with col2:
                     if st.button(f"Delete {prompt_name}", key=f"delete_{prompt_name}", type="primary", width="stretch"):
                         del prompts_dict[prompt_name]
-                        functions.save_prompt(PROMPTS_FILE, prompts_dict, prompt_text)
+                        functions.save_prompt(ss.paths["PROMPTS_FILE"], prompts_dict, prompt_text)
                         st.rerun()
 
         # Add new prompt
@@ -185,10 +186,10 @@ with st.container(border=False):
         if st.button("Add New Prompt"):
             if new_prompt_name and new_prompt_text:
                 prompts_dict[new_prompt_name] = new_prompt_text
-                functions.save_prompt(PROMPTS_FILE, new_prompt_name, new_prompt_text)
-                functions.add_log("--- New prompt added ---") 
+                functions.save_prompt(ss.paths["PROMPTS_FILE"], new_prompt_name, new_prompt_text)
+                # functions.add_log("--- New prompt added ---") 
                 st.rerun()
             else:
                 st.warning("Please provide both a name and text for the new prompt.")
-                functions.add_log("--- Failed to add new prompt: missing name or text ---")
+                # functions.add_log("--- Failed to add new prompt: missing name or text ---")
                 

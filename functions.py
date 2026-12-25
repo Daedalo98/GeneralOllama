@@ -1,5 +1,6 @@
 import os
 import base64
+from chromadb.serde import T
 import requests
 from pdf2image import convert_from_path
 import json
@@ -7,21 +8,14 @@ import streamlit as st
 import subprocess
 import signal
 import time
-from typing import List, Tuple
 from pathlib import Path
-
-import psutil
 from traitlets import Bool
-## da fare il grafico delle performance dell'hardware
+
+ss = st.session_state # alias for convenience
 
 # ---------------------------------------------------------
 # system functions management
 # ---------------------------------------------------------
-
-def add_log(message: str):
-    """Appends a timestamped log to the session state."""
-    timestamp = datetime.now().strftime("%H:%M:%S")
-    st.session_state.app_logs.insert(0, f"[{timestamp}] {message}")
 
 def list_of_filetype(source_dir: Path, filetype: str) -> list[Path]:
     """Find PDF files, optionally limiting how deep the scan goes."""
@@ -130,7 +124,8 @@ def start_ollama(OLLAMA_HOST: str, OLLAMA_CONTEXT_LENGTH: int):
         pass
 
     raise RuntimeError(
-        "Ollama did not become available within the expected time, process killed. Check that Ollama is installed and available in your PATH."
+        "Ollama did not become available within the expected time, process killed. " \
+        "Check that Ollama is installed and available in your PATH."
     )
 
 
@@ -278,10 +273,296 @@ def image_to_base64(image_path: str) -> str:
     image_base64 = base64.b64encode(image_bytes).decode("utf-8")
     return image_base64
 
-
 # ============================================================
 # SEND IMAGE TO GLM-OCR
 # ============================================================
+
+import codecs
+import re
+import shutil
+import subprocess
+import tempfile
+import textwrap
+from pathlib import Path
+
+import pymupdf
+from PIL import Image, ImageDraw, ImageFont
+
+try:                                  # Pillow ≥ 9.1
+    _RESAMPLE = Image.Resampling.LANCZOS
+except AttributeError:                # older Pillow
+    _RESAMPLE = Image.LANCZOS
+
+IMAGE_EXTS  = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
+OFFICE_EXTS = {".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xls",
+               ".odt", ".odp", ".ods", ".rtf"}
+TEXT_EXTS   = {".txt", ".md", ".markdown", ".csv", ".tsv", ".json",
+               ".xml", ".yaml", ".yml", ".log", ".html", ".htm"}
+
+
+class UnsupportedDocument(RuntimeError):
+    """Raised when the document cannot be turned into page images."""
+
+
+# --------------------------------------------------------------------------- #
+# Public entry point
+# --------------------------------------------------------------------------- #
+
+def extract_page_images(
+    document_path: str | Path,
+    output_folder: str | Path,
+    resolution: int = 150,
+) -> list[Path]:
+    """
+    Extract an image of every page from any supported document.
+
+    Parameters
+    ----------
+    document_path : str | Path
+        Path to the document. Type is detected from the file extension.
+        Supported: PDF, common image formats (PNG/JPG/TIFF/…), Office
+        (DOCX/DOC/PPTX/PPT/XLSX/XLS/ODT/ODP/ODS/RTF — requires LibreOffice),
+        and plain text/markdown/CSV/JSON/XML/YAML/HTML.
+    output_folder : str | Path
+        Folder to write PNGs into. Created if it does not exist.
+        Existing files with the same name are overwritten.
+    resolution : int, default 150
+        DPI for rendered pages. Must be between 30 and 600.
+
+    Returns
+    -------
+    list[Path]
+        Paths of the written PNGs, in page order. Empty list only if the
+        document contains zero pages (which is treated as an error).
+
+    Raises
+    ------
+    UnsupportedDocument
+        The file type is unknown, LibreOffice is missing for an Office
+        file, the PDF is password-protected, or the document produced
+        no pages.
+    """
+    doc_path = Path(document_path).expanduser().resolve()
+    out_dir  = Path(output_folder).expanduser().resolve()
+
+    if not doc_path.is_file():
+        raise UnsupportedDocument(f"Not a file: {doc_path}")
+    if not (30 <= resolution <= 600):
+        raise ValueError(f"resolution must be 30–600 DPI, got {resolution}")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    suffix = doc_path.suffix.lower()
+
+    # ---- Dispatcher ------------------------------------------------------ #
+    if suffix == ".pdf":
+        written = _pdf_to_pages(doc_path, out_dir, resolution)
+
+    elif suffix in IMAGE_EXTS:
+        written = _image_to_pages(doc_path, out_dir, resolution)
+
+    elif suffix in TEXT_EXTS:
+        written = _text_to_pages(doc_path, out_dir, resolution)
+
+    else:
+        # Office formats and anything else LibreOffice can open.
+        pdf = _office_to_pdf(doc_path)
+        if pdf is None:
+            raise UnsupportedDocument(
+                f"Unsupported file type '{suffix or '(none)'}' for "
+                f"'{doc_path.name}'. Install LibreOffice for Office formats, "
+                "or convert to PDF first."
+            )
+        try:
+            written = _pdf_to_pages(pdf, out_dir, resolution)
+        finally:
+            # Clean up the temporary conversion directory.
+            shutil.rmtree(pdf.parent, ignore_errors=True)
+
+    if not written:
+        raise UnsupportedDocument(f"'{doc_path.name}' produced zero pages.")
+    return written
+
+
+# --------------------------------------------------------------------------- #
+# Renderers — one per format family
+# --------------------------------------------------------------------------- #
+
+def _pdf_to_pages(pdf_path: Path, out_dir: Path, dpi: int) -> list[Path]:
+    """Render every page of a PDF at `dpi` using PyMuPDF."""
+    stem    = pdf_path.stem
+    written: list[Path] = []
+
+    try:
+        doc = pymupdf.open(pdf_path)
+    except Exception as exc:
+        raise UnsupportedDocument(f"Cannot open PDF '{pdf_path.name}': {exc}") from exc
+
+    try:
+        if doc.needs_pass:
+            raise UnsupportedDocument(f"PDF is password-protected: {pdf_path.name}")
+        zoom = dpi / 72.0                            # PyMuPDF uses 72 DPI points
+        for page_no, page in enumerate(doc, start=1):
+            pix  = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+            path = out_dir / f"{stem}_page_{page_no:03d}.png"
+            pix.save(str(path))
+            written.append(path)
+    finally:
+        doc.close()
+
+    return written
+
+
+def _image_to_pages(img_path: Path, out_dir: Path, dpi: int) -> list[Path]:
+    """One PNG per frame (multi-frame TIFFs handled). Downscale-only."""
+    stem     = img_path.stem
+    max_side = int(11.69 * dpi)                     # A4 height in pixels at this DPI
+    written: list[Path] = []
+
+    try:
+        with Image.open(img_path) as im:
+            n_frames = getattr(im, "n_frames", 1)
+            for frame in range(n_frames):
+                im.seek(frame)
+                page = im.copy()
+
+                # Never upscale; only shrink if larger than an A4 page at this DPI.
+                if max(page.size) > max_side:
+                    ratio = max_side / max(page.size)
+                    page = page.resize(
+                        (max(1, int(page.width  * ratio)),
+                         max(1, int(page.height * ratio))),
+                        _RESAMPLE,
+                    )
+
+                if page.mode != "RGB":
+                    page = page.convert("RGB")
+
+                path = out_dir / f"{stem}_page_{frame + 1:03d}.png"
+                page.save(path, format="PNG", optimize=True)
+                written.append(path)
+    except UnsupportedDocument:
+        raise
+    except Exception as exc:
+        raise UnsupportedDocument(
+            f"Cannot read image '{img_path.name}': {exc}"
+        ) from exc
+
+    return written
+
+
+def _text_to_pages(txt_path: Path, out_dir: Path, dpi: int) -> list[Path]:
+    """Lay plain text / HTML onto A4 pages and render them at `dpi`."""
+    text = _read_text(txt_path)
+    if txt_path.suffix.lower() in {".html", ".htm"}:
+        text = _strip_html(text)
+    return _render_text_as_pages(text, out_dir, txt_path.stem, dpi)
+
+
+# --------------------------------------------------------------------------- #
+# Office → PDF (LibreOffice headless)
+# --------------------------------------------------------------------------- #
+
+def _office_to_pdf(doc_path: Path) -> Path | None:
+    """Convert via LibreOffice; return the temp PDF path or None on failure."""
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if soffice is None:
+        return None
+
+    tmpdir = Path(tempfile.mkdtemp(prefix="ocr_conv_"))
+    cmd = [
+        soffice, "--headless", "--norestore",
+        "--convert-to", "pdf",
+        "--outdir", str(tmpdir),
+        str(doc_path),
+    ]
+    try:
+        subprocess.run(
+            cmd, capture_output=True, text=True, timeout=300, check=False
+        )
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        return None
+
+    pdfs = sorted(tmpdir.glob("*.pdf"))
+    if not pdfs:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        return None
+    return pdfs[0]
+
+
+# --------------------------------------------------------------------------- #
+# Text rendering helpers
+# --------------------------------------------------------------------------- #
+
+def _read_text(path: Path) -> str:
+    """Decode text files, honouring UTF-8 / UTF-16 BOMs."""
+    raw = path.read_bytes()
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return raw.decode("utf-16", errors="replace")
+    if raw.startswith(codecs.BOM_UTF8):
+        return raw.decode("utf-8-sig", errors="replace")
+    return raw.decode("utf-8", errors="replace")
+
+
+def _strip_html(text: str) -> str:
+    text = re.sub(r"<script.*?</script>|<style.*?</style>", "", text,
+                  flags=re.S | re.I)
+    text = re.sub(r"<[^>]+>", " ", text)
+    return re.sub(r"[ \t]{2,}", " ", text)
+
+
+def _load_font(size: int) -> ImageFont.ImageFont:
+    """First TrueType font that exists on this system, else Pillow default."""
+    candidates = (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/Library/Fonts/Arial.ttf",
+        r"C:\Windows\Fonts\arial.ttf",
+    )
+    for candidate in candidates:
+        if Path(candidate).exists():
+            return ImageFont.truetype(candidate, size)
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:                                   # older Pillow
+        return ImageFont.load_default()
+
+
+def _render_text_as_pages(
+    text: str, out_dir: Path, stem: str, dpi: int
+) -> list[Path]:
+    page_w = int(8.27  * dpi)                           # A4 width
+    page_h = int(11.69 * dpi)                           # A4 height
+    margin = int(0.5   * dpi)
+    font_size   = max(12, int(11 * dpi / 72))           # 11 pt at this DPI
+    line_height = int(font_size * 1.35)
+    font = _load_font(font_size)
+
+    # Wrap each source line to fit the printable width.
+    chars_per_line = max(20, int((page_w - 2 * margin) / (font_size * 0.55)))
+    lines: list[str] = []
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        if not raw.strip():
+            lines.append("")
+        else:
+            lines.extend(textwrap.wrap(raw, width=chars_per_line) or [""])
+    if not lines:
+        lines = [""]
+
+    per_page = max(1, (page_h - 2 * margin) // line_height)
+    written: list[Path] = []
+    for page_no, start in enumerate(range(0, len(lines), per_page), start=1):
+        chunk = lines[start:start + per_page]
+        img   = Image.new("RGB", (page_w, page_h), "white")
+        draw  = ImageDraw.Draw(img)
+        for i, line in enumerate(chunk):
+            draw.text((margin, margin + i * line_height),
+                      line, fill="black", font=font)
+        path = out_dir / f"{stem}_page_{page_no:03d}.png"
+        img.save(path, format="PNG", optimize=True)
+        written.append(path)
+    return written
+
 
 def ocr_image(
         image_path: str, 
@@ -303,11 +584,12 @@ def ocr_image(
         "model": model_name,
         "prompt": OCR_PROMPT,
         "images": [image_base64],
-        "stream": True,  # Enable streaming to catch the repetition loop live
+        "stream": True,
         "options": {
             "temperature": TEMPERATURE,
             "num_predict": MAX_TOKENS,
-            "num_ctx": 16384
+            #"num_ctx": 16384,
+            #"repeat_penalty": 1.2,
         }
     }
 
@@ -316,7 +598,6 @@ def ocr_image(
             OLLAMA_URL,
             json=payload,
             timeout=REQUEST_TIMEOUT,
-            stream=True,
         )
         #response.raise_for_status()
 
@@ -924,15 +1205,15 @@ def load_cached_video(cache_dir: str, video_id: str) -> dict:
 
 def save_edits_to_disk(CACHE_DIR: str):
     """Saves the current session state transcript back to the local JSON file."""
-    if not st.session_state.get("video_id"):
+    if not ss.get("video_id"):
         return
 
-    cache_filepath = os.path.join(CACHE_DIR, f"{st.session_state.video_id}.json")
+    cache_filepath = os.path.join(CACHE_DIR, f"{ss.video_id}.json")
     
     # Reconstruct the full data dictionary
     full_data = {
-        "metadata": st.session_state.metadata,
-        "segments": st.session_state.transcript
+        "metadata": ss.metadata,
+        "segments": ss.transcript
     }
     
     try:
@@ -983,16 +1264,17 @@ def render_chunk_ui(
 
     # Save to State if Approved
     if is_approved:
-        st.session_state.curated_contexts[c_idx] = {
+        ss.curated_contexts[c_idx] = {
             "text": edited_chunk,
             "citation": citation,
             "source": filename
         }
     else:
-        st.session_state.curated_contexts.pop(c_idx, None)
+        ss.curated_contexts.pop(c_idx, None)
 
-
-## --- quiz utils ---
+## ============================================================
+## --- QUIZ  utils ---
+## ============================================================
 
 def validate_questions(raw_response):
     """
@@ -1069,3 +1351,6 @@ def evaluate_user_answer(
     response = requests.post(ollama_url, json=payload, timeout=timeout)
     response.raise_for_status()
     return response.json()["message"]["content"]
+
+
+

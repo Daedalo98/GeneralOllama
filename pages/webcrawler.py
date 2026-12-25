@@ -9,13 +9,15 @@ import streamlit as st
 import pandas as pd
 import functions
 
+ss = st.session_state # alias for convenience
+
 
 # Configuration: Set your target folder (e.g., MD_FOLDER from your RAG app)
-if "folder_paths" in st.session_state and "MD_FOLDER" in st.session_state.folder_paths:
-    MD_FOLDER = st.session_state.folder_paths["MD_FOLDER"]
+if "folder_paths" in ss and "MD_FOLDER" in ss.paths:
+    MD_FOLDER = ss.paths["MD_FOLDER"]
 else:
     MD_FOLDER = "./mds"
-    functions.add_log(f"⚠️ MD_FOLDER not found in session_state. Defaulting to {MD_FOLDER}")
+    # functions.add_log(f"⚠️ MD_FOLDER not found in session_state. Defaulting to {MD_FOLDER}")
 
 with st.sidebar:
     with st.expander("🌐 Web Documentation Scraper", expanded=True):
@@ -33,7 +35,7 @@ with st.sidebar:
         )
         
         crawl_timeout = st.number_input("Request Timeout (s)", 5, 60, 15)
-        functions.add_log(f"📥 Fetching index from {target_index_url}...")
+        # functions.add_log(f"📥 Fetching index from {target_index_url}...")
 
 
 st.markdown("# 🌐 Web Documentation Scraper & Converter")
@@ -44,7 +46,7 @@ st.write(
 )
 
 # Main action button
-if st.button("🚀 Start Crawling and Converting Documentation", type="primary", use_container_width=True):
+if st.button("🚀 Start Crawling and Converting Documentation", type="primary", width='stretch'):
     successes = []
     failures = []
         
@@ -175,7 +177,7 @@ pages: 1
             st.dataframe(
                 df_failures,
                 hide_index=True,
-                use_container_width=True,
+                width='stretch',
                 column_config={
                     "Failed URL": st.column_config.LinkColumn(
                         "Failed URL (Clickable)",
@@ -201,7 +203,7 @@ HEADERS = {
 }
 
 # Main action button
-if st.button("🚀 Start Crawling and Converting Documentation - Version 2", type="primary", use_container_width=True):
+if st.button("🚀 Start Crawling and Converting Documentation - Version 2", type="primary", width='stretch'):
     successes = []
     failures = []
         

@@ -4,8 +4,11 @@ openai
 
 pdf2image 
 pypdf
+pymupdf
 pillow
 pandas
+traitlets
+pillow 
 
 streamlit
 streamlit_player
@@ -28,3 +31,9 @@ pyzotero
 
 beautifulsoup4 
 markdownify
+
+transformers
+torch 
+torchvision 
+docling-core
+

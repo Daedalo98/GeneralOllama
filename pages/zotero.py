@@ -13,6 +13,8 @@ import streamlit as st
 
 from pyzotero import Zotero
 
+ss = st.session_state # alias for convenience
+
 # ============================================================
 # 2. STREAMLIT PAGE CONFIGURATION
 # ============================================================
@@ -109,14 +111,14 @@ except (KeyError, FileNotFoundError):
 # Streamlit reruns the script after most user interactions.
 # Session state lets us preserve choices between reruns.
 
-if "selected_item_key" not in st.session_state:
-    st.session_state.selected_item_key = None
+if "selected_item_key" not in ss:
+    ss.selected_item_key = None
 
-if "confirm_delete_key" not in st.session_state:
-    st.session_state.confirm_delete_key = None
+if "confirm_delete_key" not in ss:
+    ss.confirm_delete_key = None
 
-if "library_cache_version" not in st.session_state:
-    st.session_state.library_cache_version = 0
+if "library_cache_version" not in ss:
+    ss.library_cache_version = 0
 
 
 # ============================================================
@@ -439,7 +441,7 @@ try:
             library_id,
             library_type,
             api_key,
-            st.session_state.library_cache_version,
+            ss.library_cache_version,
             limit=100,
         )
 
@@ -447,14 +449,14 @@ try:
             library_id,
             library_type,
             api_key,
-            st.session_state.library_cache_version,
+            ss.library_cache_version,
         )
 
         raw_tags = load_tags(
             library_id,
             library_type,
             api_key,
-            st.session_state.library_cache_version,
+            ss.library_cache_version,
         )
 
 except Exception as exc:
@@ -702,7 +704,7 @@ if not filtered_df.empty:
         ),
     )
 
-    st.session_state.selected_item_key = selected_key
+    ss.selected_item_key = selected_key
 
 else:
     st.info("No references match your filters.")
@@ -714,7 +716,7 @@ else:
 
 st.subheader("Reference details")
 
-selected_key = st.session_state.selected_item_key
+selected_key = ss.selected_item_key
 
 if selected_key:
     try:
@@ -725,7 +727,7 @@ if selected_key:
             library_type,
             api_key,
             selected_key,
-            st.session_state.library_cache_version,
+            ss.library_cache_version,
         )
 
         detailed_data = get_item_data(detailed_item)
@@ -789,7 +791,7 @@ if selected_key:
                 library_type,
                 api_key,
                 selected_key,
-                st.session_state.library_cache_version,
+                ss.library_cache_version,
             )
 
             if child_items:
@@ -1059,7 +1061,7 @@ if create_submitted:
             st.json(result)
 
             # Invalidate cached data after a successful write.
-            st.session_state.library_cache_version += 1
+            ss.library_cache_version += 1
             st.cache_data.clear()
 
         except Exception as exc:
@@ -1083,7 +1085,7 @@ if selected_key:
             library_type,
             api_key,
             selected_key,
-            st.session_state.library_cache_version,
+            ss.library_cache_version,
         )
 
         editable_data = get_item_data(editable_item)
@@ -1141,7 +1143,7 @@ if selected_key:
                 )
 
                 # Refresh cached references.
-                st.session_state.library_cache_version += 1
+                ss.library_cache_version += 1
                 st.cache_data.clear()
 
             except Exception as exc:
@@ -1171,10 +1173,10 @@ if selected_key:
 
     # Use a two-step confirmation to reduce accidental deletion.
     if st.button("Prepare deletion"):
-        st.session_state.confirm_delete_key = selected_key
+        ss.confirm_delete_key = selected_key
 
     if (
-        st.session_state.confirm_delete_key
+        ss.confirm_delete_key
         == selected_key
     ):
         st.error(
@@ -1201,10 +1203,10 @@ if selected_key:
                         f"Deletion completed: {result}"
                     )
 
-                    st.session_state.confirm_delete_key = None
-                    st.session_state.selected_item_key = None
+                    ss.confirm_delete_key = None
+                    ss.selected_item_key = None
 
-                    st.session_state.library_cache_version += 1
+                    ss.library_cache_version += 1
                     st.cache_data.clear()
 
                 except Exception as exc:
@@ -1522,7 +1524,7 @@ if st.sidebar.button(
 ):
     # Changing the cache version causes subsequent reads
     # to use a different cache key.
-    st.session_state.library_cache_version += 1
+    ss.library_cache_version += 1
 
     # Clear all cached data for this Streamlit process.
     st.cache_data.clear()

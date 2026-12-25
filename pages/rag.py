@@ -23,6 +23,7 @@ from langchain_chroma import Chroma
 from langchain_ollama import OllamaEmbeddings
 from langchain_core.documents import Document
 
+ss = st.session_state # alias for convenience
 
 # ==============================================================================
 # 1. HELPER FUNCTIONS: METADATA & TEXT PROCESSING
@@ -540,11 +541,11 @@ def build_obsidian_markdown(
 # 6. INITIALIZATION & SESSION STATE
 # ==============================================================================
 
-prompt_names = list(st.session_state.prompts_dict.keys())
-ollama_models = st.session_state.ollama_models
-OLLAMA_HOST = st.session_state.ollama_host
-MD_FOLDER = st.session_state.folder_paths["MD_FOLDER"]
-DB_PATH = st.session_state.folder_paths["DB_FOLDER"]
+prompt_names = list(ss.prompts_dict.keys())
+ollama_models = ss.ollama_models
+OLLAMA_HOST = ss.ollama_host
+MD_FOLDER = ss.paths["MD_FOLDER"]
+DB_PATH = ss.paths["DB_FOLDER"]
 
 os.makedirs(DB_PATH, exist_ok=True)
 os.makedirs(MD_FOLDER, exist_ok=True)
@@ -562,8 +563,8 @@ defaults = {
     "final_rag_thinking": "",
 }
 for k, v in defaults.items():
-    if k not in st.session_state:
-        st.session_state[k] = v
+    if k not in ss:
+        ss[k] = v
 
 
 # ==============================================================================
@@ -578,7 +579,7 @@ with st.sidebar:
             else 0
         )
         embedding_model = st.selectbox("Embedding Model", ollama_models, index=embedding_idx)
-        st.session_state.rag_config["embedding_model"] = embedding_model
+        ss.rag_config["embedding_model"] = embedding_model
 
         # --- EMBEDDING & CHUNKING PARAMETERS ---
         with st.expander("Embedding & Chunking Parameters", expanded=False):
@@ -602,7 +603,7 @@ with st.sidebar:
                 "Distance Metric", ["Cosine Similarity", "L2 (Euclidean)", "Inner Product"]
             )
 
-            st.session_state.rag_config.update({
+            ss.rag_config.update({
                 "chunk_strategy": chunk_strategy,
                 "chunk_size": chunk_size,
                 "chunk_overlap": chunk_overlap,
@@ -611,13 +612,13 @@ with st.sidebar:
             })
 
         # --- AUTO-LOAD EXISTING VECTOR DB (FIXED CONDITION) ---
-        if st.session_state.vector_db is None and os.path.exists(DB_PATH) and len(os.listdir(DB_PATH)) > 0:
+        if ss.vector_db is None and os.path.exists(DB_PATH) and len(os.listdir(DB_PATH)) > 0:
             try:
-                st.session_state.vector_db = get_vector_db(DB_PATH, embedding_model, distance_metric)
+                ss.vector_db = get_vector_db(DB_PATH, embedding_model, distance_metric)
             except Exception as e:
                 st.error(f"Could not auto-load existing DB: {e}")
 
-        if st.session_state.vector_db is not None:
+        if ss.vector_db is not None:
             st.success(f"🟢 Active DB: `{os.path.basename(DB_PATH)}`")
         else:
             st.warning("🔴 No active database loaded yet.")
@@ -626,7 +627,7 @@ with st.sidebar:
         if st.button(
             "Save Config & Build / Update DB",
             help="Parses '--- METADATA ---' headers, embeds new .md files, and appends them to ChromaDB.",
-            use_container_width=True,
+            width='stretch',
         ):
             with st.spinner("Scanning & indexing Markdown documents..."):
                 try:
@@ -660,7 +661,7 @@ with st.sidebar:
 
                     if not new_raw_docs:
                         st.success("✅ Database is already up to date!")
-                        st.session_state.vector_db = vector_db
+                        ss.vector_db = vector_db
                         time.sleep(0.8)
                         st.rerun()
 
@@ -693,7 +694,7 @@ with st.sidebar:
 
                         progress_bar.progress((i + 1) / len(new_raw_docs))
 
-                    st.session_state.vector_db = vector_db
+                    ss.vector_db = vector_db
                     st.success(f"✅ Indexed {len(new_raw_docs)} new file(s)!")
                     time.sleep(0.8)
                     st.rerun()
@@ -730,7 +731,7 @@ with st.sidebar:
 
                 default_idx = prompt_names.index("ENHANCE_QUERY") if "ENHANCE_QUERY" in prompt_names else 0
                 query_prompt_name = st.selectbox("Query Enhancement Prompt", options=prompt_names, index=default_idx)
-                query_prompt_text = st.session_state.prompts_dict.get(query_prompt_name, "")
+                query_prompt_text = ss.prompts_dict.get(query_prompt_name, "")
                 st.caption(query_prompt_text)
 
 
@@ -746,12 +747,12 @@ raw_input_query = st.text_input(
 )
 
 # Sync raw input unless the user has explicitly generated/edited an enhanced query
-if not st.session_state.enhanced_query:
-    st.session_state.query_text = raw_input_query
+if not ss.enhanced_query:
+    ss.query_text = raw_input_query
 
 col_enh, col_edit = st.columns([1, 1])
 with col_enh:
-    if st.button("✨ Enhance Query with LLM", disabled=st.session_state.get("is_parsing", False), use_container_width=True):
+    if st.button("✨ Enhance Query with LLM", disabled=ss.get("is_parsing", False), width='stretch'):
         if not raw_input_query.strip():
             st.warning("Enter a base query first.")
         else:
@@ -759,8 +760,8 @@ with col_enh:
                 {"role": "system", "content": query_prompt_text},
                 {"role": "user", "content": raw_input_query},
             ]
-            st.session_state.query_text = ""
-            st.session_state.thinking_text = ""
+            ss.query_text = ""
+            ss.thinking_text = ""
 
             thinking_expander = st.expander("🧠 Query Enhancement Reasoning", expanded=False)
             with thinking_expander:
@@ -781,29 +782,29 @@ with col_enh:
                     etype = event["type"]
                     chunk = event.get("content", "")
                     if etype == "thinking":
-                        st.session_state.thinking_text += chunk
-                        thinking_placeholder.markdown(st.session_state.thinking_text)
+                        ss.thinking_text += chunk
+                        thinking_placeholder.markdown(ss.thinking_text)
                     elif etype == "content":
-                        st.session_state.query_text += chunk
+                        ss.query_text += chunk
                     elif etype == "done":
                         break
-                st.session_state.enhanced_query = True
+                ss.enhanced_query = True
             except Exception as e:
                 st.error(f"⚠️ Ollama error during query enhancement: {e}")
 
 with col_edit:
-    if st.button("✏️ Edit / Preview Query", use_container_width=True):
-        st.session_state.query_editing = not st.session_state.query_editing
+    if st.button("✏️ Edit / Preview Query", width='stretch'):
+        ss.query_editing = not ss.query_editing
         st.rerun()
 
-if st.session_state.query_editing:
-    st.session_state.query_text = st.text_area(
+if ss.query_editing:
+    ss.query_text = st.text_area(
         "Active Search Query (Markdown):",
-        value=st.session_state.query_text,
+        value=ss.query_text,
         height=150,
     )
-elif st.session_state.enhanced_query and st.session_state.query_text:
-    st.info(f"**Active Enhanced Query:** {st.session_state.query_text}")
+elif ss.enhanced_query and ss.query_text:
+    st.info(f"**Active Enhanced Query:** {ss.query_text}")
 
 
 # ==============================================================================
@@ -813,12 +814,12 @@ elif st.session_state.enhanced_query and st.session_state.query_text:
 if st.button(
     "🔍 Execute Advanced Search",
     type="primary",
-    use_container_width=True,
-    disabled=(not st.session_state.query_text.strip() or st.session_state.vector_db is None),
+    width='stretch',
+    disabled=(not ss.query_text.strip() or ss.vector_db is None),
 ):
     with st.status("Executing Advanced Retrieval Pipeline...", expanded=True) as ret_status:
         try:
-            active_query = st.session_state.query_text.strip()
+            active_query = ss.query_text.strip()
 
             # Step 1: Query Transformations (Step-Back & HyDE)
             if use_hyde or use_step_back:
@@ -831,12 +832,12 @@ if st.button(
                 model=MODEL,
                 timeout=REQUEST_TIMEOUT,
             )
-            st.session_state.query_expansions = expansions
+            ss.query_expansions = expansions
 
             # Step 2: Hybrid Search (Vector + Pure-Python BM25)
             st.write(f"📡 Running Hybrid Search (α={alpha_weight:.2f}, Top-K={top_k}, Threshold≥{sim_threshold:.2f})...")
             final_results = hybrid_search(
-                vector_db=st.session_state.vector_db,
+                vector_db=ss.vector_db,
                 search_queries=search_queries,
                 top_k=top_k,
                 sim_threshold=sim_threshold,
@@ -883,8 +884,8 @@ if st.button(
                     "llm_reason": "",
                 })
 
-            st.session_state.curated_chunks = curated_list
-            st.session_state.final_rag_answer = ""  # Reset previous answer on new search
+            ss.curated_chunks = curated_list
+            ss.final_rag_answer = ""  # Reset previous answer on new search
             ret_status.update(
                 label=f"✅ Retrieval Complete: {len(curated_list)} period-padded chunks ready.",
                 state="complete",
@@ -900,16 +901,16 @@ if st.button(
 # ==============================================================================
 # NOTE: Kept OUTSIDE the search button block so edits & selections survive reruns!
 
-if st.session_state.curated_chunks:
+if ss.curated_chunks:
     st.divider()
 
     # Show HyDE / Step-Back expansions if generated
-    if st.session_state.query_expansions:
+    if ss.query_expansions:
         with st.expander("🔎 View Query Expansions (HyDE / Step-Back)", expanded=False):
-            for exp_title, exp_text in st.session_state.query_expansions.items():
+            for exp_title, exp_text in ss.query_expansions.items():
                 st.markdown(f"**{exp_title}:** {exp_text}")
 
-    st.subheader(f"📚 Retrieved & Period-Padded Context ({len(st.session_state.curated_chunks)} chunks)")
+    st.subheader(f"📚 Retrieved & Period-Padded Context ({len(ss.curated_chunks)} chunks)")
 
     # --- AUTOMATED LLM CURATION BAR ---
     with st.container(border=True):
@@ -918,43 +919,43 @@ if st.session_state.curated_chunks:
             best_n = st.number_input(
                 "Best N chunks",
                 min_value=1,
-                max_value=len(st.session_state.curated_chunks),
-                value=min(3, len(st.session_state.curated_chunks)),
+                max_value=len(ss.curated_chunks),
+                value=min(3, len(ss.curated_chunks)),
             )
         with c2:
             st.write("")
             st.write("")
-            if st.button("🤖 Auto-Select Best N & Clean OCR", use_container_width=True):
+            if st.button("🤖 Auto-Select Best N & Clean OCR", width='stretch'):
                 with st.spinner(f"Ollama is selecting the top {best_n} chunks and cleaning OCR artifacts..."):
-                    st.session_state.curated_chunks = llm_select_and_clean_top_n(
-                        query=st.session_state.query_text,
-                        chunks=st.session_state.curated_chunks,
+                    ss.curated_chunks = llm_select_and_clean_top_n(
+                        query=ss.query_text,
+                        chunks=ss.curated_chunks,
                         top_n=best_n,
                         ollama_url=OLLAMA_URL,
                         model=MODEL,
                         timeout=REQUEST_TIMEOUT,
                     )
                     # Sync widget states so checkboxes and text_areas reflect the updated values
-                    for ch in st.session_state.curated_chunks:
-                        st.session_state[f"chk_{ch['id']}"] = ch["selected"]
-                        st.session_state[f"txt_{ch['id']}"] = ch["content"]
+                    for ch in ss.curated_chunks:
+                        ss[f"chk_{ch['id']}"] = ch["selected"]
+                        ss[f"txt_{ch['id']}"] = ch["content"]
                     st.rerun()
         with c3:
             st.write("")
             st.write("")
-            if st.button("☑️ Select All", use_container_width=True):
-                for ch in st.session_state.curated_chunks:
+            if st.button("☑️ Select All", width='stretch'):
+                for ch in ss.curated_chunks:
                     ch["selected"] = True
-                    st.session_state[f"chk_{ch['id']}"] = True
+                    ss[f"chk_{ch['id']}"] = True
                 st.rerun()
 
     # --- GROUPED SOURCE & CHUNK EDITOR ---
     grouped_indices: Dict[str, List[int]] = {}
-    for idx, ch in enumerate(st.session_state.curated_chunks):
+    for idx, ch in enumerate(ss.curated_chunks):
         grouped_indices.setdefault(ch["source"], []).append(idx)
 
     for src_path, idx_list in grouped_indices.items():
-        first_chunk = st.session_state.curated_chunks[idx_list[0]]
+        first_chunk = ss.curated_chunks[idx_list[0]]
         filename = first_chunk["filename"]
 
         st.markdown(f"### 📄 Source: `{filename}`")
@@ -967,14 +968,14 @@ if st.session_state.curated_chunks:
                     clean_full_doc, _ = parse_markdown_with_metadata(f.read(), src_path)
                 highlighted_doc = clean_full_doc
                 for i in idx_list:
-                    target_txt = st.session_state.curated_chunks[i]["raw_content"]
+                    target_txt = ss.curated_chunks[i]["raw_content"]
                     safe_pattern = re.escape(target_txt)
                     highlighted_doc = re.sub(
                         f"({safe_pattern})",
                         r"<mark style='background-color: rgba(255, 235, 59, 0.55); padding: 2px; border-radius: 3px;'>\1</mark>",
                         highlighted_doc,
                     )
-                zoom_px = st.session_state.get("global_zoom", 18)
+                zoom_px = ss.get("global_zoom", 18)
                 st.markdown(
                     f"<div style='font-size:{zoom_px}px; height:350px; overflow-y:auto; padding:12px; border:1px solid #444; border-radius:6px;'>{highlighted_doc}</div>",
                     unsafe_allow_html=True,
@@ -982,7 +983,7 @@ if st.session_state.curated_chunks:
 
         # Individual chunk cards (Checkbox + Editable Text + Single-Chunk OCR Clean)
         for i in idx_list:
-            ch = st.session_state.curated_chunks[i]
+            ch = ss.curated_chunks[i]
             with st.container(border=True):
                 top_row_l, top_row_r = st.columns([3, 1])
                 with top_row_l:
@@ -991,13 +992,13 @@ if st.session_state.curated_chunks:
                         value=ch["selected"],
                         key=f"chk_{ch['id']}",
                     )
-                    st.session_state.curated_chunks[i]["selected"] = is_sel
+                    ss.curated_chunks[i]["selected"] = is_sel
                 with top_row_r:
-                    if st.button("✨ Clean OCR", key=f"ocr_{ch['id']}", use_container_width=True):
+                    if st.button("✨ Clean OCR", key=f"ocr_{ch['id']}", width='stretch'):
                         with st.spinner("Cleaning OCR..."):
                             cleaned = clean_ocr_with_llm(ch["content"], OLLAMA_URL, MODEL, REQUEST_TIMEOUT)
-                            st.session_state.curated_chunks[i]["content"] = cleaned
-                            st.session_state[f"txt_{ch['id']}"] = cleaned
+                            ss.curated_chunks[i]["content"] = cleaned
+                            ss[f"txt_{ch['id']}"] = cleaned
                             st.rerun()
 
                 if ch.get("llm_reason"):
@@ -1010,20 +1011,20 @@ if st.session_state.curated_chunks:
                     key=f"txt_{ch['id']}",
                     label_visibility="collapsed",
                 )
-                st.session_state.curated_chunks[i]["content"] = edited_text
+                ss.curated_chunks[i]["content"] = edited_text
 
     # ==========================================================================
     # 11. FINAL ANSWER GENERATION & OBSIDIAN MARKDOWN EXPORT
     # ==========================================================================
     st.divider()
-    selected_chunks = [c for c in st.session_state.curated_chunks if c["selected"]]
-    st.markdown(f"**Selected for Synthesis & Export:** `{len(selected_chunks)}` of `{len(st.session_state.curated_chunks)}` chunks")
+    selected_chunks = [c for c in ss.curated_chunks if c["selected"]]
+    st.markdown(f"**Selected for Synthesis & Export:** `{len(selected_chunks)}` of `{len(ss.curated_chunks)}` chunks")
 
     # --- FINAL GENERATION BUTTON ---
     if st.button(
         "🧠 Generate Final Answer from Selected Chunks",
         type="primary",
-        use_container_width=True,
+        width='stretch',
         disabled=(len(selected_chunks) == 0),
     ):
         context_blocks = []
@@ -1046,12 +1047,12 @@ if st.session_state.curated_chunks:
             },
             {
                 "role": "user",
-                "content": f"CURATED CONTEXT:\n{compiled_context}\n\nUSER QUERY:\n{st.session_state.query_text}",
+                "content": f"CURATED CONTEXT:\n{compiled_context}\n\nUSER QUERY:\n{ss.query_text}",
             },
         ]
 
-        st.session_state.final_rag_answer = ""
-        st.session_state.final_rag_thinking = ""
+        ss.final_rag_answer = ""
+        ss.final_rag_thinking = ""
 
         ans_thinking_exp = st.expander("🧠 Final Generation Reasoning", expanded=False)
         with ans_thinking_exp:
@@ -1073,45 +1074,45 @@ if st.session_state.curated_chunks:
                 etype = event["type"]
                 chunk = event.get("content", "")
                 if etype == "thinking":
-                    st.session_state.final_rag_thinking += chunk
-                    ans_thinking_ph.markdown(st.session_state.final_rag_thinking)
+                    ss.final_rag_thinking += chunk
+                    ans_thinking_ph.markdown(ss.final_rag_thinking)
                 elif etype == "content":
-                    st.session_state.final_rag_answer += chunk
-                    ans_output_ph.markdown(st.session_state.final_rag_answer)
+                    ss.final_rag_answer += chunk
+                    ans_output_ph.markdown(ss.final_rag_answer)
                 elif etype == "done":
                     break
         except Exception as e:
             st.error(f"⚠️ Final generation failed: {e}")
 
     # Persist generated answer across reruns (e.g., when user clicks Export right after)
-    if st.session_state.final_rag_answer:
+    if ss.final_rag_answer:
         with st.container(border=True):
             st.markdown("### 📝 Synthesized Research Answer")
-            st.markdown(st.session_state.final_rag_answer)
+            st.markdown(ss.final_rag_answer)
 
     # --- OBSIDIAN MARKDOWN EXPORT ---
     with st.expander("💾 Save Curated Chunks to Obsidian Markdown (.md)", expanded=True):
-        default_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", st.session_state.query_text[:40]).strip("_") or "rag_notes"
+        default_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", ss.query_text[:40]).strip("_") or "rag_notes"
         export_filename = st.text_input(
             "Output Filename (.md):",
             value=f"{datetime.date.today().isoformat()}_{default_slug}.md",
         )
         include_answer_in_export = st.checkbox(
             "Include Synthesized Answer at top of exported note",
-            value=bool(st.session_state.final_rag_answer),
+            value=bool(ss.final_rag_answer),
         )
 
         obsidian_md_content = build_obsidian_markdown(
-            query=st.session_state.query_text,
+            query=ss.query_text,
             selected_chunks=selected_chunks,
-            generated_answer=st.session_state.final_rag_answer if include_answer_in_export else "",
+            generated_answer=ss.final_rag_answer if include_answer_in_export else "",
         )
 
         exp_col1, exp_col2 = st.columns([1, 1])
         with exp_col1:
             if st.button(
                 f"💾 Save to `{os.path.basename(MD_FOLDER)}`",
-                use_container_width=True,
+                width='stretch',
                 disabled=(len(selected_chunks) == 0),
             ):
                 safe_name = export_filename if export_filename.endswith(".md") else f"{export_filename}.md"
@@ -1129,7 +1130,7 @@ if st.session_state.curated_chunks:
                 data=obsidian_md_content,
                 file_name=export_filename if export_filename.endswith(".md") else f"{export_filename}.md",
                 mime="text/markdown",
-                use_container_width=True,
+                width='stretch',
                 disabled=(len(selected_chunks) == 0),
             )
             

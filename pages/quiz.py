@@ -4,13 +4,14 @@ import functions
 import requests
 import json
 
+ss = st.session_state # alias for convenience
 
-prompt_names = list(st.session_state.prompts_dict.keys())
-ollama_models = st.session_state.ollama_models
-OLLAMA_HOST = st.session_state.ollama_host
+prompt_names = list(ss.prompts_dict.keys())
+ollama_models = ss.ollama_models
+OLLAMA_HOST = ss.ollama_host
 
-if "is_quizzing" not in st.session_state:
-    st.session_state.is_quizzing = False
+if "is_quizzing" not in ss:
+    ss.is_quizzing = False
 
 
 # Store quiz data indexed by filename (str), NOT the UploadedFile object.
@@ -24,8 +25,8 @@ if "is_quizzing" not in st.session_state:
 #       ]
 #   }
 # }
-if "quiz_data" not in st.session_state:
-    st.session_state.quiz_data = {}
+if "quiz_data" not in ss:
+    ss.quiz_data = {}
 
 
 # ---------------------------------------------------------
@@ -39,7 +40,7 @@ with st.sidebar:
                 "Choose a .md file",
                 type=["md", "json"],
                 accept_multiple_files=True,
-                disabled=st.session_state.is_parsing,
+                disabled=ss.is_parsing,
                 help="Upload a markdown file you want to work with."
             )
 
@@ -82,7 +83,7 @@ with st.sidebar:
                         key="quiz_prompt"
                     )
     
-                    quiz_prompt_text = st.session_state.prompts_dict.get(quiz_prompt_name,"")
+                    quiz_prompt_text = ss.prompts_dict.get(quiz_prompt_name,"")
                     # show the prompt
                     st.text(quiz_prompt_text)
 
@@ -97,27 +98,27 @@ with st.sidebar:
                         key="answer_prompt"
                     )
 
-                    answer_prompt_text = st.session_state.prompts_dict.get(answer_prompt_name,"")
+                    answer_prompt_text = ss.prompts_dict.get(answer_prompt_name,"")
                     # show the prompt
                     st.text(answer_prompt_text)
 
             if st.button("Start QUIZ", 
-                         #disabled=st.session_state.is_parsing, 
+                         #disabled=ss.is_parsing, 
                          type="primary", 
                          width="stretch",
                          help="re-starting the quiz will delete previous questions."):
-                st.session_state.is_quizzing = True
+                ss.is_quizzing = True
 
 st.markdown("# Generate questions from your notes")
 if not uploaded_files:
     st.markdown("start uploading the notes you want to review in the sidebar.")
 
 MAX_RETRIES = 3
-if st.session_state.is_quizzing:
+if ss.is_quizzing:
     for i, uploaded_file in enumerate(uploaded_files):
         doc_name = uploaded_file.name
         string_data = uploaded_file.getvalue().decode("utf-8")
-        st.session_state.quiz_data[doc_name] = {"source_text": string_data, "items": []}
+        ss.quiz_data[doc_name] = {"source_text": string_data, "items": []}
 
         with st.container(border=False, key=f"quiz_cont_{i}", width="stretch"):
             st.info(f"Generating questions regarding {doc_name}...")
@@ -147,7 +148,7 @@ if st.session_state.is_quizzing:
                 raw_response = ""  # <-- FIX: Reset accumulator on every retry!
 
                 # Reasoning display
-                st.session_state.thinking_text = ""
+                ss.thinking_text = ""
                 thinking_expander = st.expander("🧠 Reasoning", expanded=False)
                 with thinking_expander:
                     thinking_placeholder = st.empty()
@@ -172,11 +173,11 @@ if st.session_state.is_quizzing:
 
                         # THINKING
                         if event_type == "thinking":
-                            st.session_state.thinking_text += chunk
+                            ss.thinking_text += chunk
 
                             # Update the reasoning area.
                             with thinking_expander:
-                                thinking_placeholder.markdown(st.session_state.thinking_text)                        
+                                thinking_placeholder.markdown(ss.thinking_text)                        
 
                         # FINAL ANSWER
                         elif event_type == "content":
@@ -205,7 +206,7 @@ if st.session_state.is_quizzing:
             try:
                 data = json.loads(raw_response)
                 # Save both the source context and structured question objects
-                st.session_state.quiz_data[doc_name] = {
+                ss.quiz_data[doc_name] = {
                     "source_text": string_data,
                     "items": [
                     {
@@ -221,14 +222,14 @@ if st.session_state.is_quizzing:
                 st.warning(f"Could not parse questions for {doc_name}: {exc}")
 
         # Generation is complete; exit generation mode so reruns don't regenerate
-        st.session_state.is_quizzing = False
+        ss.is_quizzing = False
 
 
 # =========================================================
 # PHASE 2: INTERACTIVE QUIZ WORKSPACE (Runs on every rerun)
 # =========================================================
-if st.session_state.quiz_data:
-    for doc_name, doc_bundle in st.session_state.quiz_data.items():
+if ss.quiz_data:
+    for doc_name, doc_bundle in ss.quiz_data.items():
         st.subheader(f"📄 {doc_name}")
         source_text = doc_bundle["source_text"]
 
@@ -276,7 +277,7 @@ if st.session_state.quiz_data:
             key=f"{doc_name}_check_all_btn",
             type="primary",
             disabled=len(pending_items) == 0,  # Disabled if everything typed is already graded
-            use_container_width=True,
+            width='stretch',
         ):
             progress_bar = st.progress(0, text="Starting batch evaluation...")
             total_to_grade = len(pending_items)

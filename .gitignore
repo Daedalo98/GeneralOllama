@@ -6,15 +6,18 @@ venv/
 env/
 .venv/
 .vscode/
+.obsidian/
+.streamlit/
 
 # -------------------------------------------------
 # Folders
 # -------------------------------------------------
-
+data/
 chroma_db/
 mds/
 pdfs/
 temp_imgs/
+extracted_pages/
 
 # -------------------------------------------------
 # Files

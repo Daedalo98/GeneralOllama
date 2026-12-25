@@ -6,27 +6,29 @@ import json
 import os
 from pathlib import Path
 
-prompt_names = list(st.session_state.prompts_dict.keys())
-ollama_models = st.session_state.ollama_models
-OLLAMA_HOST = st.session_state.ollama_host
-VIDEO_FOLDER = st.session_state.folder_paths["VIDEO_FOLDER"]
+ss = st.session_state # alias for convenience
+
+prompt_names = list(ss.prompts_dict.keys())
+ollama_models = ss.ollama_models
+OLLAMA_HOST = ss.ollama_host
+VIDEO_FOLDER = ss.paths["VIDEO_FOLDER"]
 
 # ==========================================
 # STATES
 # ==========================================
-if "metadata" not in st.session_state:
-    st.session_state.metadata = {}
-if "transcript" not in st.session_state:
-    st.session_state.transcript = []
-if "video_url" not in st.session_state:
-    st.session_state.video_url = ""
-if "video_id" not in st.session_state:
-    st.session_state.video_id = ""
-if "start_time" not in st.session_state:
-    st.session_state.start_time = 0.0
+if "metadata" not in ss:
+    ss.metadata = {}
+if "transcript" not in ss:
+    ss.transcript = []
+if "video_url" not in ss:
+    ss.video_url = ""
+if "video_id" not in ss:
+    ss.video_id = ""
+if "start_time" not in ss:
+    ss.start_time = 0.0
 
-if "enhanced_yt" not in st.session_state:
-    st.session_state.enhanced_yt = ""
+if "enhanced_yt" not in ss:
+    ss.enhanced_yt = ""
 
 with st.sidebar:
     # ---------------------------------------------------------
@@ -41,43 +43,43 @@ with st.sidebar:
                 submit_btn = st.form_submit_button("Fetch & Process Transcript", type="primary")
         
                 if submit_btn:
-                    st.session_state.render_yt_ui = True
+                    ss.render_yt_ui = True
                     if input_url.strip():  
                         video_id = functions.extract_video_id(input_url)
-                        functions.add_log(f"User requested extraction for URL: {input_url}")
+                        # functions.add_log(f"User requested extraction for URL: {input_url}")
                         
                         # --- PURGE OLD STATE ---
-                        st.session_state.transcript = []
-                        st.session_state.metadata = {}
-                        st.session_state.video_url = ""
-                        st.session_state.video_id = ""
-                        st.session_state.enhanced_yt = ""
-                        #st.session_state.quiz_state = "setup"
+                        ss.transcript = []
+                        ss.metadata = {}
+                        ss.video_url = ""
+                        ss.video_id = ""
+                        ss.enhanced_yt = ""
+                        #ss.quiz_state = "setup"
 
-                        for key in list(st.session_state.keys()):
+                        for key in list(ss.keys()):
                             if key.startswith("text_") or key.startswith("btn_"):
-                                del st.session_state[key]
+                                del ss[key]
                         
                         # --- FETCH NEW DATA ---
-                        st.session_state.video_url = input_url
-                        st.session_state.video_id = video_id
+                        ss.video_url = input_url
+                        ss.video_id = video_id
                         
                         with st.status(f"Processing Request for {video_id}...", expanded=True) as status:
                             # Removed CACHE_DIR argument!
                             full_data_dict = functions.fetch_transcript_with_logs(input_url, video_id)
                             
                             if full_data_dict and full_data_dict.get("segments"):
-                                st.session_state.transcript = full_data_dict["segments"]
-                                st.session_state.metadata = full_data_dict.get("metadata", {}) 
-                                st.session_state.start_time = 0.0
+                                ss.transcript = full_data_dict["segments"]
+                                ss.metadata = full_data_dict.get("metadata", {}) 
+                                ss.start_time = 0.0
                                 
-                                functions.add_log(f"Successfully loaded transcript for {video_id}.")
+                                # functions.add_log(f"Successfully loaded transcript for {video_id}.")
                                 status.update(label="Transcript Ready!", state="complete", expanded=False)
                                 
                                 # ONLY RERUN IF SUCCESSFUL!
                                 st.rerun() 
                             else:
-                                functions.add_log(f"Failed to fetch data for {video_id}.")
+                                # functions.add_log(f"Failed to fetch data for {video_id}.")
                                 status.update(label="Failed to fetch valid data. Read logs above.", state="error", expanded=True)
                                 # NO RERUN HERE. Let the user read the error message.
                     else:
@@ -96,10 +98,10 @@ with st.sidebar:
                         loaded_data = json.load(uploaded_file)
                         
                         # Populate session state
-                        st.session_state.transcript = loaded_data.get("segments", [])
-                        st.session_state.metadata = loaded_data.get("metadata", {})
-                        st.session_state.video_id = loaded_data.get("video_id", "")
-                        st.session_state.video_url = loaded_data.get("metadata", {}).get("video_url", "")
+                        ss.transcript = loaded_data.get("segments", [])
+                        ss.metadata = loaded_data.get("metadata", {})
+                        ss.video_id = loaded_data.get("video_id", "")
+                        ss.video_url = loaded_data.get("metadata", {}).get("video_url", "")
                         
                         st.toast("Data successfully loaded from file!", icon="✅")
                         st.rerun()
@@ -107,29 +109,29 @@ with st.sidebar:
                         st.error(f"Failed to load file. It might be corrupted. Error: {e}")
 
             # VIDEO PLAYBACK (Shared by both logic paths)
-            if st.session_state.video_id and st.session_state.transcript:
+            if ss.video_id and ss.transcript:
                 st.divider()
                 st.subheader("Video Playback")
                 
-                nocookie_url = f"https://www.youtube-nocookie.com/embed/{st.session_state.video_id}"
+                nocookie_url = f"https://www.youtube-nocookie.com/embed/{ss.video_id}"
                 
                 st_player(
                     nocookie_url,
-                    config={"playerVars": {"start": int(float(st.session_state.start_time)), "autoplay": 0}},
-                    key=f"player_{st.session_state.start_time}"
+                    config={"playerVars": {"start": int(float(ss.start_time)), "autoplay": 0}},
+                    key=f"player_{ss.start_time}"
                 )
 
             # Export Workspace
             st.subheader("💾 Export Current Workspace")
             # Check if there is actual data to export
-            if st.session_state.get("transcript"):
+            if ss.get("transcript"):
                 
                 # Bundle the data they need to restore the session
                 export_dict = {
-                    "video_id": st.session_state.video_id,
-                    "metadata": st.session_state.metadata,
-                    "segments": st.session_state.transcript,
-                    "enhanced_text": st.session_state.enhanced_yt
+                    "video_id": ss.video_id,
+                    "metadata": ss.metadata,
+                    "segments": ss.transcript,
+                    "enhanced_text": ss.enhanced_yt
                 }
                 
                 # Convert dict to a formatted JSON string
@@ -138,7 +140,7 @@ with st.sidebar:
                 st.download_button(
                     label="📥 Download Session as JSON",
                     data=json_string,
-                    file_name=f"transcript_data_{st.session_state.video_id}.json",
+                    file_name=f"transcript_data_{ss.video_id}.json",
                     mime="application/json",
                     width="stretch"
                 )
@@ -186,14 +188,14 @@ with st.sidebar:
                     key="video_prompt_selector"
                 )
 
-                video_prompt_text = st.session_state.prompts_dict.get(prompt_name,"")
+                video_prompt_text = ss.prompts_dict.get(prompt_name,"")
                 # show the prompt
                 st.text(video_prompt_text)
 
             # path to save the chat
             VIDEO_NAME = st.text_input(
                 "Name the video note (without extension) before saving it!", 
-                value=f"{st.session_state.video_id}", 
+                value=f"{ss.video_id}", 
                 help=f"by default, chats will be stored as .md files in {VIDEO_FOLDER}")
             
 
@@ -201,15 +203,15 @@ with st.sidebar:
 # YOUTUBE SECTION OF THE MAIN APP
 # =========================================================
 # Display Video Info
-if "metadata" in st.session_state and st.session_state.metadata and st.session_state.render_yt_ui:
+if "metadata" in ss and ss.metadata and ss.render_yt_ui:
     with st.container(height=700, width="stretch", border=False):
-        st.info(f"**Diagnostic Check:** Current Video ID in memory is `{st.session_state.video_id}`")
-        meta = st.session_state.metadata
+        st.info(f"**Diagnostic Check:** Current Video ID in memory is `{ss.video_id}`")
+        meta = ss.metadata
         st.markdown(f"### 📺 {meta.get('title', 'Unknown Title')}")
         st.caption(f"**Channel:** {meta.get('author_name', 'Unknown')} | **Uploaded:** {meta.get('upload_date', 'Unknown')} | **Source:** [Link]({meta.get('video_url', '')})")
         st.divider()
 
-        for i, segment in enumerate(st.session_state.transcript):
+        for i, segment in enumerate(ss.transcript):
             # Failsafe: Ensure segment is actually a dictionary
             if not isinstance(segment, dict):
                 continue
@@ -224,19 +226,19 @@ if "metadata" in st.session_state and st.session_state.metadata and st.session_s
             btn_col, text_col = st.columns([btn_ratio, text_ratio])
             
             # 🚨 THE FIX: Create globally unique keys tied to THIS specific video
-            unique_btn_key = f"btn_{st.session_state.video_id}_{i}"
-            unique_txt_key = f"text_{st.session_state.video_id}_{i}"
+            unique_btn_key = f"btn_{ss.video_id}_{i}"
+            unique_txt_key = f"text_{ss.video_id}_{i}"
             
             with btn_col:
                 if st.button(f"⏱️ {timestamp_str}", key=unique_btn_key, width='stretch'):
-                    st.session_state.start_time = start_sec
+                    ss.start_time = start_sec
                     st.rerun()
             
             with text_col:
                 # 🚨 THE FIX: The callback must grab the exact unique key
                 def update_text(index=i, key_name=unique_txt_key):
                     # Update the main memory with the new text
-                    st.session_state.transcript[index]['text'] = st.session_state[key_name]
+                    ss.transcript[index]['text'] = ss[key_name]
                     st.toast("💾 Auto-saved!", icon="✅")
 
                 st.text_area(
@@ -253,9 +255,9 @@ if "metadata" in st.session_state and st.session_state.metadata and st.session_s
 
     with st.container(border=False):
         if st.button("Create MD note from the transcription", type="primary", width="stretch", icon="🧠"):
-            meta = st.session_state.metadata
+            meta = ss.metadata
             # Extract just the text from the segment dictionaries
-            text_only = "\n".join([seg.get("text", "") for seg in st.session_state.transcript])
+            text_only = "\n".join([seg.get("text", "") for seg in ss.transcript])
 
             llm_payload = (
                 f"--- METADATA ---\n"
@@ -269,13 +271,13 @@ if "metadata" in st.session_state and st.session_state.metadata and st.session_s
 
             ollama_messages =[     {
                     "role": "system",
-                    "content": st.session_state.chat_system_prompt
+                    "content": ss.chat_system_prompt
                 },      {
                     "role": "user",
                     "content": llm_payload
                 }       ]
 
-            st.session_state.enhanced_yt = (
+            ss.enhanced_yt = (
                 f"--- METADATA ---\n"
                 f"Title: {meta.get('title', 'Unknown')}\n"
                 f"Author: {meta.get('author_name', 'Unknown')}\n"
@@ -283,7 +285,7 @@ if "metadata" in st.session_state and st.session_state.metadata and st.session_s
                 f"URL: {meta.get('video_url', 'Unknown')}\n"
                 f"--- METADATA ---\n\n"
             )
-            st.session_state.thinking_text = ""
+            ss.thinking_text = ""
 
             # Reasoning display
             thinking_expander = st.expander("🧠 Reasoning", expanded=False)
@@ -310,21 +312,21 @@ if "metadata" in st.session_state and st.session_state.metadata and st.session_s
 
                     # THINKING
                     if event_type == "thinking":
-                        st.session_state.thinking_text += chunk
+                        ss.thinking_text += chunk
 
                         # Update the reasoning area.
                         with thinking_expander:
-                            thinking_placeholder.markdown(st.session_state.thinking_text)                        
+                            thinking_placeholder.markdown(ss.thinking_text)                        
 
                     # FINAL ANSWER
                     elif event_type == "content":
-                        st.session_state.enhanced_yt += chunk
+                        ss.enhanced_yt += chunk
 
                     elif event_type == "done":
                         break
 
                 # Render final answer
-                # answer_placeholder.markdown(st.session_state.enhanced_yt)
+                # answer_placeholder.markdown(ss.enhanced_yt)
 
             except requests.exceptions.Timeout:
                 error_message = ("⚠️ The request to Ollama timed out.")
@@ -345,18 +347,18 @@ if "metadata" in st.session_state and st.session_state.metadata and st.session_s
 
         # editable answer
         if edit_enhanced_yt:
-            st.session_state.edit_text = not st.session_state.edit_text
+            ss.edit_text = not ss.edit_text
             st.rerun()
 
-        if st.session_state.edit_text:
-            st.session_state.enhanced_yt = st.text_area(
+        if ss.edit_text:
+            ss.enhanced_yt = st.text_area(
                 "Markdown text",
-                value=st.session_state.enhanced_yt,
+                value=ss.enhanced_yt,
                 height="content",
                 key="markdown_editor",
             )
         else:
-            st.markdown(st.session_state.enhanced_yt)
+            st.markdown(ss.enhanced_yt)
 
         with col2:
             if st.button("Download notes as .md file", width="stretch"):
@@ -366,5 +368,5 @@ if "metadata" in st.session_state and st.session_state.metadata and st.session_s
                 file_path = Path(file_path)
                 
                 # Save the Markdown file
-                file_path.write_text(st.session_state.enhanced_yt, encoding="utf-8")
+                file_path.write_text(ss.enhanced_yt, encoding="utf-8")
                 st.toast("Note downloaded", duration="short", icon="✅")
