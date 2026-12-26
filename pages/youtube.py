@@ -9,9 +9,6 @@ from pathlib import Path
 ss = st.session_state # alias for convenience
 
 prompt_names = list(ss.prompts_dict.keys())
-ollama_models = ss.ollama_models
-OLLAMA_HOST = ss.ollama_host
-VIDEO_FOLDER = ss.paths["VIDEO_FOLDER"]
 
 # ==========================================
 # STATES
@@ -153,13 +150,13 @@ with st.sidebar:
     with st.container(border=False):             
         with st.expander("🧠 Generative model settings", expanded=False):
             # model selection
-            text_idx = ollama_models.index("granite4.2:3b") if "granite4.2:3b" in ollama_models else 0
-            MODEL = st.selectbox("Main Model", ollama_models, index=text_idx)
+            text_idx = ss.ollama_models.index("granite4.2:3b") if "granite4.2:3b" in ss.ollama_models else 0
+            MODEL = st.selectbox("Main Model", ss.ollama_models, index=text_idx)
 
             with st.expander("Advanced settings", expanded=False, icon="⚙️"):
                 
                 # Ollama's local HTTP API.
-                OLLAMA_URL = st.text_input("Ollama URL", value=f"{OLLAMA_HOST}/api/chat", key="YT_ollama_url_input", help="The local HTTP API endpoint for Ollama. Usually http://localhost:11434/api/chat")
+                OLLAMA_URL = st.text_input("Ollama URL", value=f"{ss.ollama_host}/api/chat", key="YT_ollama_url_input", help="The local HTTP API endpoint for Ollama. Usually http://localhost:11434/api/chat")
 
                 # Generation temperature.
                 # CHAT should generally be deterministic, so 0 is appropriate.
@@ -196,7 +193,7 @@ with st.sidebar:
             VIDEO_NAME = st.text_input(
                 "Name the video note (without extension) before saving it!", 
                 value=f"{ss.video_id}", 
-                help=f"by default, chats will be stored as .md files in {VIDEO_FOLDER}")
+                help=f"by default, chats will be stored as .md files in {ss.paths["VIDEO_FOLDER"]}")
             
 
 # =========================================================
@@ -364,7 +361,7 @@ if "metadata" in ss and ss.metadata and ss.render_yt_ui:
             if st.button("Download notes as .md file", width="stretch"):
 
                 # Specify the output path
-                file_path = os.path.join(VIDEO_FOLDER, f"{VIDEO_NAME}.md")
+                file_path = os.path.join(ss.paths["VIDEO_FOLDER"], f"{VIDEO_NAME}.md")
                 file_path = Path(file_path)
                 
                 # Save the Markdown file

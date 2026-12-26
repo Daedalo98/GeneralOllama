@@ -1,5 +1,6 @@
 import os
 import streamlit as st
+from pathlib import Path
 
 # ====================================================
 # SYSTEM LOGGER INITIALIZATION AND GLOBAL STATES
@@ -19,6 +20,36 @@ def sync_zoom(slider_key):
         if slider != slider_key:
             ss[slider] = ss[slider_key]
             ss.global_zoom = ss[slider_key]
+
+
+# ====================================================
+# OLLAMA STATES
+# ====================================================
+
+CONTEXT_LENGTHS = {
+    "1K": 1_024,
+    "2K": 2_048,
+    "4K": 4_096,
+    "8K": 8_192,
+    "16K": 16_384,
+    "24K": 24_576,
+    "32K": 32_768,
+    "48K": 49_152,
+    "64K": 65_536,
+    "80K": 81_920,
+    "96K": 98_304,
+    "112K": 114_688,
+    "128K": 131_072,
+}
+
+if "context_lengths" not in ss:
+    ss.context_lenghts = CONTEXT_LENGTHS
+
+# OLLAMA_HOST = "http://127.0.0.1:11434"
+OLLAMA_HOST = st.text_input("Ollama main URL", value="http://127.0.0.1:11434")
+if "ollama_host" not in ss:
+    ss.ollama_host = OLLAMA_HOST  
+
 
 if "thinking_text" not in ss:
     ss.thinking_text = ""
@@ -102,15 +133,16 @@ st.markdown(f"""
 # MULTI-PAGE SETUP
 # ==========================================
 pg = st.navigation([
-#    st.Page("./pages/welcome.py", title="Welcome", icon="👋"),
- #   st.Page("./pages/todo.py", title="ToDOs", icon="📝"),
-  #  st.Page("./pages/settings.py", title="Settings", icon="⚙️"),
-   # st.Page("./pages/ollamachat.py", title="Ollama Chat", icon="🦙"), 
-    #st.Page("./pages/youtube.py", title="YouTube", icon="🎞️"),
-#    st.Page("./pages/zotero.py", title="Zotero (5 percent done)", icon="📜"),
- #   st.Page("./pages/quiz.py", title="Quiz Time", icon="❓"),
-  #  st.Page("./pages/rag.py", title="RAG", icon="🛸"),
-   # st.Page("./pages/webcrawler.py", title="Web Crawler", icon="🕷️"),
+    # st.Page("./pages/welcome.py", title="Welcome", icon="👋"),
+    st.Page("./pages/todo.py", title="ToDOs", icon="📝"),
+    st.Page("./pages/settings.py", title="Settings", icon="⚙️"),
+    st.Page("./pages/ollamachat.py", title="Ollama Chat", icon="🦙"), 
+    st.Page("./pages/youtube.py", title="YouTube", icon="🎞️"),
+    st.Page("./pages/dockling.py", title="Parsing", icon="🪬"),
+    st.Page("./pages/zotero.py", title="Zotero (5 percent done)", icon="📜"),
+    st.Page("./pages/quiz.py", title="Quiz Time", icon="❓"),
+    st.Page("./pages/rag.py", title="RAG", icon="🛸"),
+    st.Page("./pages/webcrawler.py", title="Web Crawler", icon="🕷️"),
     st.Page("./pages/test.py", title="test", icon="🧪")
     ])
 pg.run()
@@ -150,4 +182,21 @@ with st.sidebar:
             PROMPTS_FILE = st.text_input("PROMPTS file path", value="./prompts.json")
             ss.paths["PROMPTS_FILE"] = PROMPTS_FILE
 
-               
+
+            OCR_IMAGES = Path(
+                st.text_input(
+                    "Images folder for parsing",
+                    value="./data/pdfs/extracted_pages",
+                    help="Folder where extracted page images are temporarily stored before parsing."
+                )
+            ).expanduser().resolve()
+            ss.paths["OCR_IMAGES"] = OCR_IMAGES
+
+            PARSED = Path(
+                st.text_input(
+                    "Parsed documents folder",
+                    value="./data/mds/parsed_documents",
+                    help="Folder where parsed document files are stored."
+                )
+            ).expanduser().resolve()
+            ss.paths["PARSED"] = PARSED

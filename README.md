@@ -1,0 +1,1 @@
+streamlit run main.py --server.fileWatcherType poll

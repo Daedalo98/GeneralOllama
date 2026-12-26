@@ -36,4 +36,5 @@ transformers
 torch 
 torchvision 
 docling-core
+accelerate
 

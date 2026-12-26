@@ -542,13 +542,6 @@ def build_obsidian_markdown(
 # ==============================================================================
 
 prompt_names = list(ss.prompts_dict.keys())
-ollama_models = ss.ollama_models
-OLLAMA_HOST = ss.ollama_host
-MD_FOLDER = ss.paths["MD_FOLDER"]
-DB_PATH = ss.paths["DB_FOLDER"]
-
-os.makedirs(DB_PATH, exist_ok=True)
-os.makedirs(MD_FOLDER, exist_ok=True)
 
 # Initialize session state keys safely
 defaults = {
@@ -574,11 +567,11 @@ for k, v in defaults.items():
 with st.sidebar:
     with st.expander("📚 RAG Settings & VectorDB", expanded=True):
         embedding_idx = (
-            ollama_models.index("nomic-embed-text-v2-moe:latest")
-            if "nomic-embed-text-v2-moe:latest" in ollama_models
+            ss.ollama_models.index("nomic-embed-text-v2-moe:latest")
+            if "nomic-embed-text-v2-moe:latest" in ss.ollama_models
             else 0
         )
-        embedding_model = st.selectbox("Embedding Model", ollama_models, index=embedding_idx)
+        embedding_model = st.selectbox("Embedding Model", ss.ollama_models, index=embedding_idx)
         ss.rag_config["embedding_model"] = embedding_model
 
         # --- EMBEDDING & CHUNKING PARAMETERS ---
@@ -719,9 +712,9 @@ with st.sidebar:
             use_step_back = st.toggle("Enable Step-Back", value=False, help="Generates a broader conceptual query alongside your query.")
 
             with st.expander("Model Settings", expanded=False, icon="⚙️"):
-                text_idx = ollama_models.index("granite4.2:3b") if "granite4.2:3b" in ollama_models else 0
-                MODEL = st.selectbox("Main Model", ollama_models, index=text_idx, key="RAG_model")
-                OLLAMA_URL = st.text_input("Ollama URL", value=f"{OLLAMA_HOST}/api/chat")
+                text_idx = ss.ollama_models.index("granite4.2:3b") if "granite4.2:3b" in ss.ollama_models else 0
+                MODEL = st.selectbox("Main Model", ss.ollama_models, index=text_idx, key="RAG_model")
+                OLLAMA_URL = st.text_input("Ollama URL", value=f"{ss.ollama_host}/api/chat")
                 TEMPERATURE = st.number_input("Temperature", 0.0, 3.0, 0.3, 0.1)
                 MAX_TOKENS = st.number_input("Max Tokens", -1, 100000, 10000, 1)
                 REQUEST_TIMEOUT = st.number_input("Request Timeout (s)", 1, 1000, 300, 1)

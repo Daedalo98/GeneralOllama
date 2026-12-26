@@ -11,28 +11,8 @@ ss = st.session_state # alias for convenience
 # =========================================================
 st.markdown("# Ollama settings")
 
-CONTEXT_LENGTHS = {
-    "1K": 1_024,
-    "2K": 2_048,
-    "4K": 4_096,
-    "8K": 8_192,
-    "16K": 16_384,
-    "24K": 24_576,
-    "32K": 32_768,
-    "48K": 49_152,
-    "64K": 65_536,
-    "80K": 81_920,
-    "96K": 98_304,
-    "112K": 114_688,
-    "128K": 131_072,
-}
-
 with st.container(border=False):
     with st.expander("Ollama settings", expanded=True):
-        # OLLAMA_HOST = "http://127.0.0.1:11434"
-        OLLAMA_HOST = st.text_input("Ollama main URL", value="http://127.0.0.1:11434")
-        # share Ollama host with all other pages
-        ss.ollama_host = OLLAMA_HOST  
 
         # initialize models list
         models = []
@@ -49,16 +29,16 @@ with st.container(border=False):
 
         selected_context_name = st.selectbox(
             "Context length",
-            options=list(CONTEXT_LENGTHS.keys()),
-            index=list(CONTEXT_LENGTHS.values()).index(ss.context_length),
+            options=list(ss.context_lenghts.keys()),
+            index=list(ss.context_lenghts.values()).index(ss.context_length),
             disabled=ss.ollama_process != None,
         )
 
-        selected_context = CONTEXT_LENGTHS[selected_context_name]
+        selected_context = ss.context_lenghts[selected_context_name]
         st.caption(f"Ollama context: `{selected_context:,}` tokens")
         # share ollama context lenght with other pages of the app
 
-        ollama_running = functions.ollama_is_running(OLLAMA_HOST=OLLAMA_HOST, verbose=False)
+        ollama_running = functions.ollama_is_running(OLLAMA_HOST=ss.ollama_host, verbose=False)
         if ollama_running:
             if ss.ollama_started_by_app:
                 st.success("Ollama is running (started by this app)")
@@ -70,7 +50,7 @@ with st.container(border=False):
                         
             # Add Ollama Models
             try:
-                response = requests.get(f"{OLLAMA_HOST}/api/tags", timeout=2)
+                response = requests.get(f"{ss.ollama_host}/api/tags", timeout=2)
                 if response.status_code == 200:
                     data = response.json()
                     for m in data.get("models", []):
@@ -90,7 +70,7 @@ with st.container(border=False):
                 # functions.add_log("--- Start Ollama button clicked ---") 
                 try:
                     process = functions.start_ollama(
-                        OLLAMA_HOST=OLLAMA_HOST,
+                        OLLAMA_HOST=ss.ollama_host,
                         OLLAMA_CONTEXT_LENGTH=selected_context)
                     
                     ss.ollama_process = process
@@ -107,7 +87,7 @@ with st.container(border=False):
         if ss.ollama_started_by_app:
             if st.button("⏹ Stop Ollama", width="stretch", key="stop_ollama"):
                 try:
-                    functions.stop_ollama(OLLAMA_HOST, ss.ollama_process)
+                    functions.stop_ollama(ss.ollama_host, ss.ollama_process)
                 except Exception as e:
                     st.warning(f"failed to stop Ollama with error: {e}")
                     # functions.add_log("--- Failed to stop Ollama ---") 

@@ -7,8 +7,6 @@ import json
 ss = st.session_state # alias for convenience
 
 prompt_names = list(ss.prompts_dict.keys())
-ollama_models = ss.ollama_models
-OLLAMA_HOST = ss.ollama_host
 
 if "is_quizzing" not in ss:
     ss.is_quizzing = False
@@ -48,13 +46,13 @@ with st.sidebar:
     
             with st.expander("🧠 Generative model settings", expanded=False):
                 # model selection
-                text_idx = ollama_models.index("granite4.2:3b") if "granite4.2:3b" in ollama_models else 0
-                MODEL = st.selectbox("Main Model", ollama_models, index=text_idx)
+                text_idx = ss.ollama_models.index("granite4.2:3b") if "granite4.2:3b" in ss.ollama_models else 0
+                MODEL = st.selectbox("Main Model", ss.ollama_models, index=text_idx)
     
                 with st.expander("Questions-Generation advanced settings", expanded=False, icon="⚙️"):
                     
                     # Ollama's local HTTP API.
-                    OLLAMA_URL = st.text_input("Ollama URL", value=f"{OLLAMA_HOST}/api/chat", key="quiz_ollama_url", help="Local Ollama API endpoint. Usually http://localhost:11434/api/chat")
+                    OLLAMA_URL = st.text_input("Ollama URL", value=f"{ss.ollama_host}/api/chat", key="quiz_ollama_url", help="Local Ollama API endpoint. Usually http://localhost:11434/api/chat")
 
                     # Maximum number of generated tokens.
                     MAX_TOKENS = st.number_input("Max Tokens", -1, 100000, 10000, 1, key="quiz_max_tokens", help="Maximum number of tokens to generate. -1 = no limit.")

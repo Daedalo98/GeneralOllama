@@ -673,23 +673,45 @@ def _load_docling_model(model_id: str = "ibm-granite/granite-docling-v2-2b") -> 
 # --------------------------------------------------------------------------- #
 
 with st.sidebar:
-    st.header("⚙️ Settings")
+    st.header("⚙️ Dockling Model")
 
-    output_imgs_path = Path(
-            st.text_input(
-                "Temporary images folder",
-                value="./extracted_pages",
-                help="Folder where extracted page images are temporarily stored before parsing."
-            )
-        ).expanduser().resolve()
+    col_load, col_unload = st.columns([2, 1])
 
-    parsed_output_dir = Path(
-            st.text_input(
-                "Parsed documents folder",
-                value="./parsed_documents",
-                help="Folder where parsed document files are stored."
-            )
-        ).expanduser().resolve()
+    with col_load:
+        reload_clicked = st.button(
+            "Reload Docling 2b" if ss.OCR_model_loaded else "Load Docling 2b",
+            type="primary",
+            key="load_docling_2b_btn",
+            help="Deletes any previously loaded model from memory and reloads it into session_state.",
+        )
+
+    with col_unload:
+        if st.button("Unload", disabled=not ss.OCR_model_loaded, key="unload_docling_2b_btn"):
+            _unload_docling_model()
+            st.rerun()
+
+    if reload_clicked:
+        with st.spinner("Clearing previous model and loading Docling 2b..."):
+            _load_docling_model("ibm-granite/granite-docling-v2-2b")
+        st.rerun()
+
+        '''
+
+        bnb_config = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+            bnb_4bit_quant_type="nf4",
+        )
+        ss.model = AutoModelForImageTextToText.from_pretrained(
+            ss.model_id,
+            quantization_config=bnb_config,
+            device_map="cuda",
+        )
+        
+        '''
+        ss.OCR_model_loaded = True
+
+
 
 
 
@@ -706,7 +728,7 @@ with tabs[0]:
     st.subheader(body="Upload document(s)")
     st.caption(body=
         f"Images of each page of all supported files will be saved in:\n\n"
-        f"{output_imgs_path}.\n"
+        f"{ss.paths["OCR_IMAGES"]}.\n"
     )
 
     with st.expander(label="Upload documents", expanded=True, key="upload documents to be parsed", icon="📖"):
@@ -727,7 +749,7 @@ with tabs[0]:
                     st.write(f"Processing `{uploaded_file.name}` …")
                     page_paths = extract_document_pages_to_images(
                         uploaded_file=uploaded_file,
-                        output_folder_path=output_imgs_path,
+                        output_folder_path=ss.paths["OCR_IMAGES"],
                         dpi=300,
                     )
 
@@ -739,7 +761,7 @@ with tabs[0]:
         f"Paste the path to a folder containing documents.\n\n"
         f"All supported files will be processed recursively, preserving subfolder structure.\n\n"
         f"All extracted images will be saved in:\n\n"
-        f"{output_imgs_path}.\n"
+        f"{ss.paths["OCR_IMAGES"]}.\n"
     )
 
     with st.expander(label="Paste folder path", expanded=True, key="write folderpath to be parsed", icon="🗃️"):
@@ -750,7 +772,7 @@ with tabs[0]:
             try:
                 batch_results = extract_folder_pages_to_images(
                     input_folder_path=folder_input.strip(),
-                    output_folder_path=output_imgs_path,
+                    output_folder_path=ss.paths["OCR_IMAGES"],
                     dpi=300,
                     recursive=True,
                 )
@@ -779,7 +801,7 @@ with tabs[0]:
     st.caption(body=
         f"Capture multiple stills (or upload images).\n\n"
         f"They are treated as ordered pages and written to:\n\n"
-        f"{output_imgs_path} in today's subfolder.\n\n"
+        f"{ss.paths["OCR_IMAGES"]} in today's subfolder.\n\n"
         f"Video files are NOT accepted."
     )
 
@@ -865,7 +887,7 @@ with tabs[0]:
             disabled=len(snapshots) == 0,
             key="run_camera",
         ):
-            snapshot_imgs_path = Path(output_imgs_path) / ss.snapshot_session_name
+            snapshot_imgs_path = Path(ss.paths["OCR_IMAGES"]) / ss.snapshot_session_name
             os.makedirs(snapshot_imgs_path, exist_ok=True)
 
             #output_root.mkdir(parents=True, exist_ok=True)
@@ -904,11 +926,11 @@ with tabs[1]:
         f"Check what have already been parsed and what is new,\n\n"
         f"Manage metadata,\n\n"
         f"Parsed output will be saved in:\n\n"
-        f"{output_imgs_path}.\n"
+        f"{ss.paths["OCR_IMAGES"]}.\n"
     )
 
     # Build fresh table and merge any prior user edits (parse_now, DOI, URL) by input_folder
-    fresh_df = build_documents_table_df(output_imgs_path, parsed_output_dir)
+    fresh_df = build_documents_table_df(ss.paths["OCR_IMAGES"], ss.paths["PARSED"])
 
     if "step1_edits" not in ss:
         ss.step1_edits = {}  # dict[input_folder, {"parse_now": bool, "DOI": str, "URL": str}]
@@ -988,10 +1010,10 @@ with tabs[1]:
         selected_rows = edited_df[edited_df["parse_now"] == True]
         st.caption(
             f"Selected for parsing: {len(selected_rows)} of {len(edited_df)} document folder(s).\n\n"
-            f"Total page images: {selected_rows['page_count'].sum()}")
+            f"Total page images: {selected_rows['page_count'].sum()}\n\n")
 
     else:
-        st.info(f"No folders with page images found under `{output_imgs_path}`.")
+        st.info(f"No folders with page images found under `{ss.paths["OCR_IMAGES"]}`.")
 
 
 
@@ -1002,44 +1024,8 @@ with tabs[1]:
         "edited_df" in locals()
         and not edited_df.empty
         and (edited_df["parse_now"] == True).any()
+        and ss.OCR_model_loaded
     )
-
-
-    col_load, col_unload = st.columns([2, 1])
-
-    with col_load:
-        reload_clicked = st.button(
-            "Reload Docling 2b" if ss.OCR_model_loaded else "Load Docling 2b",
-            type="primary",
-            key="load_docling_2b_btn",
-            help="Deletes any previously loaded model from memory and reloads it into session_state.",
-        )
-
-    with col_unload:
-        if st.button("Unload", disabled=not ss.OCR_model_loaded, key="unload_docling_2b_btn"):
-            _unload_docling_model()
-            st.rerun()
-
-    if reload_clicked:
-        with st.spinner("Clearing previous model and loading Docling 2b..."):
-            _load_docling_model("ibm-granite/granite-docling-v2-2b")
-        st.rerun()
-
-        '''
-
-        bnb_config = BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_compute_dtype=torch.bfloat16,
-            bnb_4bit_quant_type="nf4",
-        )
-        ss.model = AutoModelForImageTextToText.from_pretrained(
-            ss.model_id,
-            quantization_config=bnb_config,
-            device_map="cuda",
-        )
-        
-        '''
-        ss.OCR_model_loaded = True
 
 
     run_clicked = st.button(
@@ -1047,12 +1033,13 @@ with tabs[1]:
         type="primary",
         disabled=not can_run,
         key="run_ocr_batch",
+        help="Remember to load the parsing model!"
     )
 
     if run_clicked:
         selected_df = edited_df[edited_df["parse_now"] == True]
-        in_root = Path(output_imgs_path).expanduser()
-        out_root = Path(parsed_output_dir).expanduser()
+        in_root = Path(ss.paths["OCR_IMAGES"]).expanduser()
+        out_root = Path(ss.paths["PARSED"]).expanduser()
         out_root.mkdir(parents=True, exist_ok=True)
 
         # Pre-count total pages across selected folders for progress & ETA
@@ -1292,3 +1279,5 @@ with tabs[1]:
             os.remove(temp_md_path)
 
         st.success(f"Done. Processed {completed_pages} page(s) across {len(folder_jobs)} folder(s).")
+        st.info("automatically unloading Dockling model to free some space")
+        _unload_docling_model()
